@@ -23,6 +23,7 @@ import {
 } from "./lib/storage.js";
 import { nextBatch } from "./lib/batch.js";
 import { scheduleReadingBlock, deleteReadingEvent } from "./lib/calendar.js";
+import { t, lang } from "./i18n.js";
 
 const DASHBOARD = "src/options.html";
 const REVIEW_ALARM_PREFIX = "review:";
@@ -34,12 +35,12 @@ chrome.runtime.onInstalled.addListener(() => {
   chrome.contextMenus.removeAll(() => {
     chrome.contextMenus.create({
       id: "open-list",
-      title: "Reading list",
+      title: t.menuReadingList,
       contexts: ["action"],
     });
     chrome.contextMenus.create({
       id: "open-settings",
-      title: "Settings",
+      title: t.menuSettings,
       contexts: ["action"],
     });
   });
@@ -121,7 +122,7 @@ async function saveCurrentTab(tab) {
     showInPageToast(tab.id, {
       mode: "saved",
       savedId: item.id,
-      note: "Couldn't book a block: " + (err?.message || "unknown error"),
+      note: t.toastBookFailed + "：" + (err?.message || "unknown error"),
     });
   }
 }
@@ -162,11 +163,21 @@ async function undoBooking({ savedId, eventId, batchIds }) {
 
 // Inject the confirmation toast into the page the user just saved.
 async function showInPageToast(tabId, opts) {
+  // The injected function runs inside the saved page and can't see this
+  // module, so we hand it every user-facing string alongside the options.
+  const strings = {
+    saved: t.toastSaved,
+    booking: t.toastBooking,
+    booked: t.toastBooked,
+    undo: t.toastUndo,
+    bookingUndone: t.toastBookingUndone,
+    removed: t.toastRemoved,
+  };
   try {
     await chrome.scripting.executeScript({
       target: { tabId },
       func: deepreadToast,
-      args: [opts],
+      args: [opts, strings],
     });
   } catch (_) {
     // Some pages forbid injection (e.g. the Chrome Web Store). Saving still
@@ -177,8 +188,9 @@ async function showInPageToast(tabId, opts) {
 // This function is serialized and run INSIDE the saved page. It must be fully
 // self-contained (no outside variables) and uses inline styles inside a shadow
 // root so the host page's CSS can't touch it and its CSS can't touch the page.
-// `opts` is { mode:'saved'|'booked', savedId, note?, when?, eventId?, batchIds? }.
-function deepreadToast(opts) {
+// `opts` is { mode:'saved'|'booked'|'pending', savedId, note?, when?, eventId?, batchIds? }.
+// `strings` carries translated labels so the injected code needs no imports.
+function deepreadToast(opts, strings) {
   const HOST_ID = "__readingblock_toast__";
   const old = document.getElementById(HOST_ID);
   if (old) old.remove();
@@ -216,15 +228,15 @@ function deepreadToast(opts) {
   const text = document.createElement("div");
   if (pending) {
     const line1 = document.createElement("div");
-    line1.textContent = "Saved to Reading Block";
+    line1.textContent = strings.saved;
     line1.style.cssText = "font-weight:600;";
     const line2 = document.createElement("div");
-    line2.textContent = "Booking your reading block…";
+    line2.textContent = strings.booking;
     line2.style.cssText = "color:#6d6049;margin-top:2px;font-size:13px;";
     text.append(line1, line2);
   } else if (booked) {
     const line1 = document.createElement("div");
-    line1.textContent = "Reading block booked";
+    line1.textContent = strings.booked;
     line1.style.cssText = "font-weight:700;";
     const line2 = document.createElement("div");
     line2.textContent = opts.when || "";
@@ -232,7 +244,7 @@ function deepreadToast(opts) {
     text.append(line1, line2);
   } else {
     const line1 = document.createElement("div");
-    line1.textContent = "Saved to Reading Block";
+    line1.textContent = strings.saved;
     line1.style.cssText = "font-weight:500;";
     text.append(line1);
     if (opts.note) {
@@ -244,7 +256,7 @@ function deepreadToast(opts) {
   }
 
   const undo = document.createElement("button");
-  undo.textContent = "Undo";
+  undo.textContent = strings.undo;
   undo.style.cssText =
     "background:none;border:none;color:#1c6b54;font-weight:700;font-family:inherit;" +
     "font-size:14px;cursor:pointer;padding:4px 6px;border-radius:6px;margin-left:2px;align-self:center;";
@@ -286,7 +298,7 @@ function deepreadToast(opts) {
         chrome.runtime.sendMessage({ type: "UNDO_SAVE", id: opts.savedId });
       }
     } catch (_) {}
-    text.replaceChildren(document.createTextNode(booked ? "Booking undone" : "Removed"));
+    text.replaceChildren(document.createTextNode(booked ? strings.bookingUndone : strings.removed));
     undo.remove();
     timer = setTimeout(close, 1300);
   });
@@ -294,13 +306,16 @@ function deepreadToast(opts) {
 
 // --- Small helpers ----------------------------------------------------------
 
-// Friendly date like "Mon, Jun 29 at 2:00 PM" in the machine's local time.
+// Friendly date like "Mon, Jun 29 at 2:00 PM" (English) or "6月29日 周一 14:00"
+// (Chinese), in the machine's local time.
 function formatWhen(date) {
-  const day = date.toLocaleDateString(undefined, {
+  const locale = lang === "zh" ? "zh-CN" : undefined;
+  const day = date.toLocaleDateString(locale, {
     weekday: "short",
     month: "short",
     day: "numeric",
   });
-  const time = date.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
-  return `${day} at ${time}`;
+  const time = date.toLocaleTimeString(locale, { hour: "numeric", minute: "2-digit" });
+  // English joins day and time with " at "; Chinese just spaces them.
+  return lang === "zh" ? `${day} ${time}` : `${day} at ${time}`;
 }

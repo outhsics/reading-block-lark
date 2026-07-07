@@ -10,6 +10,19 @@ import {
   setSettings,
   DEFAULT_SETTINGS,
 } from "./lib/storage.js";
+import { t, lang } from "./i18n.js";
+
+// ===========================================================================
+// STATIC TEXT — fill every [data-i18n] node with its translated string.
+// ===========================================================================
+function applyStatic() {
+  document.documentElement.lang = lang === "zh" ? "zh-CN" : "en";
+  document.querySelectorAll("[data-i18n]").forEach((el) => {
+    const key = el.getAttribute("data-i18n");
+    const value = t[key];
+    if (typeof value === "string") el.textContent = value;
+  });
+}
 
 // ===========================================================================
 // READING LIST
@@ -42,7 +55,10 @@ function domainOf(url) {
 
 function savedAgo(iso) {
   const then = new Date(iso);
-  return then.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  return then.toLocaleDateString(lang === "zh" ? "zh-CN" : undefined, {
+    month: "short",
+    day: "numeric",
+  });
 }
 
 async function renderList() {
@@ -53,7 +69,7 @@ async function renderList() {
   const count = document.getElementById("list-count");
   const unread = items.filter((it) => !it.read).length;
   count.textContent = items.length
-    ? `${items.length} saved · ${unread} unread`
+    ? `${t.countSaved(items.length)} · ${t.countUnread(unread)}`
     : "";
 
   if (items.length === 0) {
@@ -74,9 +90,9 @@ function emptyState() {
   );
   const h = document.createElement("p");
   h.className = "display";
-  h.textContent = "Nothing saved yet";
+  h.textContent = t.emptyTitle;
   const p = document.createElement("p");
-  p.textContent = "Click the Reading Block icon in your toolbar on any article to save it here.";
+  p.textContent = t.emptyBody;
   li.append(ornament, h, p);
   return li;
 }
@@ -89,7 +105,7 @@ function renderItem(item, index) {
   // Round read/unread checkbox.
   const check = document.createElement("button");
   check.className = "check";
-  check.title = item.read ? "Mark as unread" : "Mark as read";
+  check.title = item.read ? t.markUnread : t.markRead;
   check.appendChild(svg(["M20 6L9 17l-5-5"], "2.4"));
   check.addEventListener("click", async () => {
     await setRead(item.id, !item.read);
@@ -109,13 +125,13 @@ function renderItem(item, index) {
 
   const meta = document.createElement("div");
   meta.className = "item-meta";
-  const metaText = `${domainOf(item.url)} · saved ${savedAgo(item.savedAt)}`;
+  const metaText = `${domainOf(item.url)} · ${t.savedOn} ${savedAgo(item.savedAt)}`;
   meta.append(document.createTextNode(metaText));
   // A subtle tag for items already placed into a calendar block.
   if (item.batchedAt) {
     const tag = document.createElement("span");
     tag.className = "tag scheduled";
-    tag.textContent = "Scheduled";
+    tag.textContent = t.scheduled;
     meta.append(tag);
   }
 
@@ -124,7 +140,7 @@ function renderItem(item, index) {
   // Delete button.
   const del = document.createElement("button");
   del.className = "del";
-  del.title = "Remove";
+  del.title = t.remove;
   del.appendChild(svg(["M18 6L6 18", "M6 6l12 12"], "2"));
   del.addEventListener("click", async () => {
     await deleteItem(item.id);
@@ -139,8 +155,8 @@ function renderItem(item, index) {
 // SETTINGS
 // ===========================================================================
 
-const DAY_LABELS = ["S", "M", "T", "W", "T", "F", "S"];
-const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const DAY_LABELS = t.dayLabels;
+const DAY_NAMES = t.dayNames;
 let selectedDays = new Set();
 
 function buildDays(active) {
@@ -206,6 +222,7 @@ function flashSaved() {
 // ===========================================================================
 
 async function init() {
+  applyStatic();
   await renderList();
   fillSettings(await getSettings());
 

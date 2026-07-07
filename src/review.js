@@ -2,6 +2,17 @@
 // For each item in the block, you tick "finished" or leave it for next time.
 
 import { getReview, getItems, setItems, removeReview } from "./lib/storage.js";
+import { t, lang } from "./i18n.js";
+
+// Fill the static [data-i18n] nodes and set the document language.
+function applyStatic() {
+  document.documentElement.lang = lang === "zh" ? "zh-CN" : "en";
+  document.querySelectorAll("[data-i18n]").forEach((el) => {
+    const key = el.getAttribute("data-i18n");
+    const value = t[key];
+    if (typeof value === "string") el.textContent = value;
+  });
+}
 
 // Which review are we showing? The window was opened with ?rid=<id>.
 const rid = new URLSearchParams(location.search).get("rid");
@@ -15,6 +26,7 @@ function domainOf(url) {
 }
 
 async function init() {
+  applyStatic();
   const review = await getReview(rid);
   const allItems = await getItems();
   // The block's items that still exist (some may have been deleted since).
@@ -25,8 +37,8 @@ async function init() {
 
   // Nothing left to review (deleted, or already cleaned up): just offer to close.
   if (items.length === 0) {
-    document.getElementById("intro").textContent = "Nothing to review here.";
-    doneBtn.textContent = "Close";
+    document.getElementById("intro").textContent = t.reviewEmpty;
+    doneBtn.textContent = t.reviewClose;
     doneBtn.addEventListener("click", async () => {
       if (rid) await removeReview(rid);
       window.close();
